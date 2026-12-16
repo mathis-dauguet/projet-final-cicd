@@ -31,8 +31,11 @@ jobs:
       COOLIFY_URL: ${{ secrets.COOLIFY_URL }}
       COOLIFY_TOKEN: ${{ secrets.COOLIFY_TOKEN }}
       COOLIFY_APP_UUID: ${{ secrets.COOLIFY_APP_UUID }}
+      APP_URL: https://cicd-pp.mathisdauguet.fr
       INPUT_VERSION: ${{ inputs.version }}
     steps:
+      - uses: actions/checkout@v7
+
       - name: Valider la version
         run: |
           VERSION="${INPUT_VERSION#v}"
@@ -42,22 +45,17 @@ jobs:
           fi
           echo "VERSION=$VERSION" >> "$GITHUB_ENV"
 
-      - name: Pointer Coolify sur la version
+      - name: Mémoriser la version en production
         run: |
-          curl --fail-with-body --silent --show-error -X PATCH \
-            "$COOLIFY_URL/api/v1/applications/$COOLIFY_APP_UUID" \
-            -H "Authorization: Bearer $COOLIFY_TOKEN" \
-            -H "Content-Type: application/json" \
-            -d "{\"docker_registry_image_tag\":\"$VERSION\"}"
+          PREVIOUS_VERSION="$(.github/scripts/coolify.sh current)"
+          echo "Version en production : ${PREVIOUS_VERSION:-aucune}"
+          echo "PREVIOUS_VERSION=$PREVIOUS_VERSION" >> "$GITHUB_ENV"
 
-      - name: Déclencher le déploiement
-        run: |
-          curl --fail-with-body --silent --show-error -X POST \
-            "$COOLIFY_URL/api/v1/deploy?uuid=$COOLIFY_APP_UUID&force=false" \
-            -H "Authorization: Bearer $COOLIFY_TOKEN"
+      - name: Déployer ${{ env.VERSION }}
+        run: .github/scripts/coolify.sh deploy "$VERSION"
 
-      - name: Vérifier que l'application est accessible
+      - name: Revenir à ${{ env.PREVIOUS_VERSION }}
+        if: failure() && env.PREVIOUS_VERSION != '' && env.PREVIOUS_VERSION != env.VERSION
         run: |
-          curl --fail --silent --show-error --max-time 5 \
-            --retry 30 --retry-delay 5 --retry-all-errors \
-            https://cicd-pp.mathisdauguet.fr
+          echo "::warning::Échec du déploiement de $VERSION, retour à $PREVIOUS_VERSION"
+          .github/scripts/coolify.sh deploy "$PREVIOUS_VERSION"
