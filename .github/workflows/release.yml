@@ -73,6 +73,10 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GH_REPO: ${{ github.repository }}
         run: |
+          if gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1; then
+            echo "::notice::La release $GITHUB_REF_NAME existe déjà, elle n'est pas recréée"
+            exit 0
+          fi
           NOTES="Image Docker : \`docker pull $IMAGE:${GITHUB_REF_NAME#v}\`"
           gh release create "$GITHUB_REF_NAME" \
             --verify-tag \
