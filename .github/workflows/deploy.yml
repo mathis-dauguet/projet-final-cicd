@@ -1,0 +1,63 @@
+name: Deploy
+
+on:
+  workflow_call:
+    inputs:
+      version:
+        required: true
+        type: string
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version à déployer (ex. 1.0.0)"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Déploiement Coolify
+    runs-on: ubuntu-26.04
+    environment:
+      name: production
+      url: https://cicd-pp.mathisdauguet.fr
+    env:
+      COOLIFY_URL: ${{ secrets.COOLIFY_URL }}
+      COOLIFY_TOKEN: ${{ secrets.COOLIFY_TOKEN }}
+      COOLIFY_APP_UUID: ${{ secrets.COOLIFY_APP_UUID }}
+      INPUT_VERSION: ${{ inputs.version }}
+    steps:
+      - name: Valider la version
+        run: |
+          VERSION="${INPUT_VERSION#v}"
+          if ! [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::Version invalide : $INPUT_VERSION (attendu X.Y.Z)"
+            exit 1
+          fi
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+
+      - name: Pointer Coolify sur la version
+        run: |
+          curl --fail-with-body --silent --show-error -X PATCH \
+            "$COOLIFY_URL/api/v1/applications/$COOLIFY_APP_UUID" \
+            -H "Authorization: Bearer $COOLIFY_TOKEN" \
+            -H "Content-Type: application/json" \
+            -d "{\"docker_registry_image_tag\":\"$VERSION\"}"
+
+      - name: Déclencher le déploiement
+        run: |
+          curl --fail-with-body --silent --show-error -X POST \
+            "$COOLIFY_URL/api/v1/deploy?uuid=$COOLIFY_APP_UUID&force=false" \
+            -H "Authorization: Bearer $COOLIFY_TOKEN"
+
+      - name: Vérifier que l'application est accessible
+        run: |
+          curl --fail --silent --show-error --max-time 5 \
+            --retry 30 --retry-delay 5 --retry-all-errors \
+            https://cicd-pp.mathisdauguet.fr
