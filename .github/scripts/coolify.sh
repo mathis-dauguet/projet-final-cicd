@@ -10,13 +10,23 @@ set -euo pipefail
 : "${COOLIFY_URL:?}" "${COOLIFY_TOKEN:?}" "${COOLIFY_APP_UUID:?}" "${APP_URL:?}"
 
 # Appelle l'API Coolify : api <méthode> <chemin> [options curl].
-# Échoue sur une réponse 4xx/5xx en affichant le message d'erreur de Coolify.
+# Échoue si la réponse n'est pas un code 2xx avec du JSON (erreur, redirection,
+# page HTML…), en affichant le code HTTP et le début de la réponse.
 api() {
-  local method="$1" path="$2"
+  local method="$1" path="$2" response code body
   shift 2
-  curl --fail-with-body --silent --show-error -X "$method" \
+  response="$(curl --silent --show-error -X "$method" \
     "${COOLIFY_URL%/}/api/v1$path" \
-    -H "Authorization: Bearer $COOLIFY_TOKEN" "$@"
+    -H "Authorization: Bearer $COOLIFY_TOKEN" \
+    -H "Accept: application/json" \
+    --write-out '\n%{http_code}' "$@")"
+  code="${response##*$'\n'}"
+  body="${response%$'\n'*}"
+  if [[ "$code" != 2* ]] || ! jq -e . > /dev/null 2>&1 <<< "$body"; then
+    echo "::error::Coolify $method /api/v1$path → HTTP $code : ${body:0:300}" >&2
+    return 1
+  fi
+  printf '%s\n' "$body"
 }
 
 # Affiche la version configurée dans Coolify, qui sert de point de retour.
