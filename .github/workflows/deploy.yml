@@ -31,7 +31,7 @@ jobs:
       COOLIFY_URL: ${{ secrets.COOLIFY_URL }}
       COOLIFY_TOKEN: ${{ secrets.COOLIFY_TOKEN }}
       COOLIFY_APP_UUID: ${{ secrets.COOLIFY_APP_UUID }}
-      APP_URL: https://cicd-pp.mathisdauguet.fr
+      APP_URL: ${{ secrets.APP_URL }}
       INPUT_VERSION: ${{ inputs.version }}
     steps:
       - uses: actions/checkout@v7
