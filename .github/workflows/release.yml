@@ -79,3 +79,11 @@ jobs:
             --title "$GITHUB_REF_NAME" \
             --notes "$NOTES" \
             --generate-notes
+
+  deploy:
+    name: Déploiement
+    needs: publish
+    uses: ./.github/workflows/deploy.yml
+    with:
+      version: ${{ github.ref_name }}
+    secrets: inherit
