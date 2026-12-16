@@ -11,19 +11,22 @@ set -euo pipefail
 
 # Appelle l'API Coolify : api <méthode> <chemin> [options curl].
 # Échoue si la réponse n'est pas un code 2xx avec du JSON (erreur, redirection,
-# page HTML…), en affichant le code HTTP et le début de la réponse.
+# page HTML…), en affichant le code HTTP, la cible d'une redirection
+# et le début de la réponse.
 api() {
-  local method="$1" path="$2" response code body
+  local method="$1" path="$2" response status code redirect body
   shift 2
   response="$(curl --silent --show-error -X "$method" \
     "${COOLIFY_URL%/}/api/v1$path" \
     -H "Authorization: Bearer $COOLIFY_TOKEN" \
     -H "Accept: application/json" \
-    --write-out '\n%{http_code}' "$@")"
-  code="${response##*$'\n'}"
+    --write-out '\n%{http_code} %{redirect_url}' "$@")"
+  status="${response##*$'\n'}"
   body="${response%$'\n'*}"
+  code="${status%% *}"
+  redirect="${status#* }"
   if [[ "$code" != 2* ]] || ! jq -e . > /dev/null 2>&1 <<< "$body"; then
-    echo "::error::Coolify $method /api/v1$path → HTTP $code : ${body:0:300}" >&2
+    echo "::error::Coolify $method /api/v1$path → HTTP $code${redirect:+ (redirection vers $redirect)} : ${body:0:300}" >&2
     return 1
   fi
   printf '%s\n' "$body"
